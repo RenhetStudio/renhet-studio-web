@@ -37,12 +37,6 @@
       href: "https://www.bitemdev.com/",
     },
     {
-      name: "Vaclav",
-      role: "Publishing Advisor",
-      country: "Czech Republic",
-      href: "https://www.linkedin.com/in/vaclavkorycanek/",
-    },
-    {
       name: "Pablo",
       role: "QA & Gameplay Polish Specialist",
       country: "Spain",
@@ -95,12 +89,6 @@
       role: "3D Animator",
       country: "Australia",
       href: "https://www.artstation.com/naoface",
-    },
-    {
-      name: "Freya",
-      role: "Narrative Writer",
-      country: "England",
-      href: "https://www.linkedin.com/in/freya-clinton-06383134a/",
     },
   ];
 
