@@ -43,12 +43,6 @@
       href: "https://www.pablogozalvez.com/",
     },
     {
-      name: "Todd",
-      role: "Narrative Designer",
-      country: "USA",
-      href: "https://nat20.mal.plus/technical-portfolio/",
-    },
-    {
       name: "Paulo",
       role: "Game Designer & Technical Artist",
       country: "Spain / Portugal",
