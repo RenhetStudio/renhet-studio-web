@@ -38,7 +38,7 @@
     },
     {
       name: "Pablo",
-      role: "QA & Gameplay Polish Specialist",
+      role: "QA, Gameplay Polish Specialist & Programmer",
       country: "Spain",
       href: "https://www.pablogozalvez.com/",
     },
@@ -50,7 +50,7 @@
     },
     {
       name: "Maurice",
-      role: "UI/UX Designer",
+      role: "UI/UX Designer & Programmer",
       country: "USA",
       href: "https://moninja92.github.io/index.html",
     },
@@ -68,13 +68,13 @@
     },
     {
       name: "Ole",
-      role: "Concept Artist",
+      role: "Concept Artist & 2D Artist",
       country: "The Netherlands",
       href: "https://www.artstation.com/olewisse",
     },
     {
       name: "Somsai",
-      role: "3D Character Artist",
+      role: "3D Artist",
       country: "USA",
       href: "https://somsai.artstation.com/",
     },
