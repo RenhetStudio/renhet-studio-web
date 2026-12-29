@@ -67,6 +67,12 @@
       href: "https://denis2003136.wixsite.com/revasound",
     },
     {
+      name: "Cano",
+      role: "Generalist Artist",
+      country: "Argentina",
+      href: "https://www.artstation.com/canobenitez",
+    },
+    {
       name: "Ole",
       role: "Concept Artist & 2D Artist",
       country: "The Netherlands",
