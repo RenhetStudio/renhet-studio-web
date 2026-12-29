@@ -14,15 +14,12 @@
 
   const COUNTRY_CODES: Record<string, string[]> = {
     Spain: ["es"],
-    "Czech Republic": ["cz"],
     "Spain / Portugal": ["es", "pt"],
     USA: ["us"],
     "The Netherlands": ["nl"],
     Ukraine: ["ua"],
-    Finland: ["fi"],
     Australia: ["au"],
-    England: ["england"],
-    Italy: ["it"],
+    Argentina: ["ar"],
   };
 
   function getCountryCodes(country: string): string[] {
