@@ -7,6 +7,7 @@ type SitemapEntry = { loc: string; lastmod: string; priority: number };
 // Update these dates when the corresponding page content changes.
 const publicPages = [
   { path: "/", lastmod: "2026-11-09", priority: 1.0 },
+  { path: "/games", lastmod: "2026-12-30", priority: 0.9 },
   { path: "/games/beelze-pub", lastmod: "2026-11-09", priority: 0.9 },
   { path: "/blog", lastmod: "2026-11-09", priority: 0.9 },
   { path: "/careers", lastmod: "2026-11-15", priority: 0.8 },

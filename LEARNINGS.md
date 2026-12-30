@@ -1400,3 +1400,28 @@ Implemented in [src/lib/components/home/TheCrew.svelte](renhet-studio-web/src/li
 **Tradeoffs / pitfalls**
 
 Do not use viewport width checks instead of `(hover: hover) and (pointer: fine)`, because large tablets and touchscreen laptops also generate touch pointer events. Always register `matchMedia` cleanup and clear pending timers in `onMount`'s teardown function instead of returning early before cleanup when an optional element ref is absent.
+
+### Pre-hydrated CSSOM rAF gallery reel with touch axis-locking and compound navbar dropdowns
+
+**Simple explanation**
+
+An interactive hero gallery driven by pointer position and inertia needs to paint its resting layout on the very first SSR frame without inline styles, respond smoothly at any refresh rate, let touch users either swipe horizontally or scroll vertically without conflict, and keep navigation links accessible inside a compact floating pill.
+
+**How it works**
+
+1. **SSR resting frames via `:nth-of-type()`:** `GamesHeroReel.svelte` places 5 frames inside a full-width container sized with `width: 100%` (avoiding `100vw` scrollbar overflow on Windows) and `overflow-x: clip` on `<main>`. Resting transforms (`translate3d`, `rotate`, `scale`) and `z-index` for frame 0 are defined purely in stylesheet rules so strict CSP (`style-src-attr`) and `svelte/no-inline-styles` pass with zero FOUC.
+2. **Frame-rate independent `requestAnimationFrame` physics & offscreen gating:** On mount, a passive `window` `pointermove` listener tracks cursor X against a cached `viewportWidth` (zero `getBoundingClientRect()` layout reads per move) and updates each frame through direct CSSOM (`card.style.transform`, `card.style.zIndex`), which CSP permits. An `IntersectionObserver` (`rootMargin: "100px 0px"`) pauses the rAF loop and resets the reel once scrolled out of view so zero work runs offscreen, while `document.documentElement` `pointerleave` and `window` `blur` smoothly re-center the gallery. Exponential damping (`1 - Math.pow(0.82, dt / 16.67)`) keeps inertia consistent across 60Hz and 120Hz+ displays, and `prefers-reduced-motion` snaps immediately without animating.
+3. **Touch axis-locking & organic frame parity:** On touch/pen `pointerdown`, movement waits until displacement exceeds `8px` before locking to `"x"` (horizontal swipe with pointer capture and click suppression so releasing doesn't open the link) or `"y"` (aborting drag so native vertical scroll continues normally). Keyboard arrows shift the centered frame and move focus. Both the reel frames and `GameShowcaseItem` reuse `/games/beelze-pub`'s organic radius (`37px 48px 44px 42px / 43px 40px 35px 44px`) and `1000 / 563` cover aspect ratio for visual continuity.
+4. **Compound split link/dropdown pill:** `SiteHeader.svelte` pairs the `"Our games"` anchor (`/games`) with an adjacent chevron toggle button inside one rounded hoverable container, populating both desktop and mobile dropdowns from the shared `FEATURED_GAMES` array in `src/lib/games/data.ts`.
+
+**Why it matters**
+
+Using inline style attributes for initial card positions violates CSP, `100vw` inside centered wrappers causes horizontal scrollbars on Windows, and naive touch handlers either block vertical scrolling or accidentally navigate when a swipe ends. Separating the nav link from its disclosure chevron preserves direct navigation to `/games` while keeping featured games one tap away.
+
+**In this project**
+
+Implemented in [src/lib/games/data.ts](renhet-studio-web/src/lib/games/data.ts), [src/lib/components/games/GamesHeroReel.svelte](renhet-studio-web/src/lib/components/games/GamesHeroReel.svelte), [src/lib/components/games/GameShowcaseItem.svelte](renhet-studio-web/src/lib/components/games/GameShowcaseItem.svelte), [src/routes/games/+page.svelte](renhet-studio-web/src/routes/games/+page.svelte), and [src/lib/components/SiteHeader.svelte](renhet-studio-web/src/lib/components/SiteHeader.svelte).
+
+**Tradeoffs / pitfalls**
+
+The SSR `:nth-of-type(1..5)` fallback rules assume 5 frames with the center item at index 2; extend those CSS rules if the reel count changes. Keep `overflow-x: clip` rather than `overflow-x: hidden` on `<main>` so sticky layouts remain unaffected. Always ensure `SiteHeader` dropdowns mutually close each other and reset on `onNavigate`, `afterNavigate`, `resize`, `Escape`, and outside clicks.

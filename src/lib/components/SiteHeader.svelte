@@ -5,6 +5,7 @@
   import { afterNavigate, onNavigate } from "$app/navigation";
   import type { UserProfile } from "$lib/blog/types";
   import { sound } from "$lib/audio/soundEffects";
+  import { FEATURED_GAMES } from "$lib/games/data";
   import IconArrow from "$lib/components/icons/IconArrow.svelte";
   import IconChevronDown from "$lib/components/icons/IconChevronDown.svelte";
 
@@ -21,6 +22,9 @@
       : true,
   );
   let isMobileMenuOpen = $state(false);
+  let isMobileGamesOpen = $state(false);
+  let isGamesMenuOpen = $state(false);
+  let gamesMenuRef = $state<HTMLElement | null>(null);
   let isUserMenuOpen = $state(false);
   let userMenuRef = $state<HTMLElement | null>(null);
 
@@ -87,14 +91,18 @@
   };
 
   onNavigate(() => {
+    isGamesMenuOpen = false;
     isUserMenuOpen = false;
     isMobileMenuOpen = false;
+    isMobileGamesOpen = false;
   });
 
   afterNavigate(() => {
     checkHeroVisibility();
+    isGamesMenuOpen = false;
     isUserMenuOpen = false;
     isMobileMenuOpen = false;
+    isMobileGamesOpen = false;
   });
 
   $effect(() => {
@@ -111,6 +119,10 @@
       checkHeroVisibility();
       if (window.innerWidth >= 1024 && isMobileMenuOpen) {
         isMobileMenuOpen = false;
+        isMobileGamesOpen = false;
+      }
+      if (isGamesMenuOpen) {
+        isGamesMenuOpen = false;
       }
       if (isUserMenuOpen) {
         isUserMenuOpen = false;
@@ -136,7 +148,6 @@
   });
 
   const navigation = [
-    { label: "Beelze Pub", href: "/games/beelze-pub" },
     { label: "Renhet Between Builds", href: "/blog" },
     { label: "Be Part Of It", href: "/careers" },
     { label: "Reach Out", href: "/contact" },
@@ -150,19 +161,41 @@
     sound.toggleMute();
   };
 
+  const toggleGamesMenu = () => {
+    isGamesMenuOpen = !isGamesMenuOpen;
+    if (isGamesMenuOpen) isUserMenuOpen = false;
+  };
+
+  const toggleUserMenu = () => {
+    isUserMenuOpen = !isUserMenuOpen;
+    if (isUserMenuOpen) isGamesMenuOpen = false;
+  };
+
   const toggleMobileMenu = () => {
     isMobileMenuOpen = !isMobileMenuOpen;
+    if (!isMobileMenuOpen) isMobileGamesOpen = false;
   };
 </script>
 
 <svelte:window
   onkeydown={(e) => {
     if (e.key === "Escape") {
+      if (isGamesMenuOpen) isGamesMenuOpen = false;
       if (isUserMenuOpen) isUserMenuOpen = false;
-      if (isMobileMenuOpen) isMobileMenuOpen = false;
+      if (isMobileMenuOpen) {
+        isMobileMenuOpen = false;
+        isMobileGamesOpen = false;
+      }
     }
   }}
   onclick={(e) => {
+    if (
+      isGamesMenuOpen &&
+      gamesMenuRef &&
+      !gamesMenuRef.contains(e.target as Node)
+    ) {
+      isGamesMenuOpen = false;
+    }
     if (
       isUserMenuOpen &&
       userMenuRef &&
@@ -254,6 +287,104 @@
     <div
       class="hidden min-w-0 flex-1 items-center justify-center gap-1 lg:flex"
     >
+      <div
+        class="relative inline-flex items-center rounded-full transition-colors duration-200 hover:bg-[#fffdf3]/15 {isGamesMenuOpen
+          ? 'bg-[#fffdf3]/15'
+          : ''}"
+        bind:this={gamesMenuRef}
+      >
+        <a
+          class="whitespace-nowrap rounded-l-full py-2 pl-3.5 pr-1 text-sm font-bold transition-colors duration-200 hover:text-[#fffdf3] {isGamesMenuOpen
+            ? 'text-[#fffdf3]'
+            : 'text-[#fffdf3]/90'}"
+          href="/games"
+        >
+          Our games
+        </a>
+        <button
+          type="button"
+          onclick={toggleGamesMenu}
+          class="inline-flex cursor-pointer items-center justify-center rounded-r-full py-2 pl-0.5 pr-3 text-[#fffdf3]/85 transition-colors duration-200 hover:text-[#fffdf3]"
+          aria-expanded={isGamesMenuOpen}
+          aria-haspopup="menu"
+          aria-controls="desktop-games-menu"
+          aria-label="Toggle featured games menu"
+        >
+          <IconChevronDown
+            size={13}
+            strokeWidth={2.4}
+            class="transition-transform duration-200 {isGamesMenuOpen
+              ? 'rotate-180'
+              : ''}"
+          />
+        </button>
+
+        {#if isGamesMenuOpen}
+          <div
+            id="desktop-games-menu"
+            transition:fly={{ y: -6, duration: navigating.to ? 0 : 180 }}
+            class="absolute left-0 top-full mt-3 w-64 overflow-hidden rounded-2xl border-2 border-[#fffdf3] bg-[#4f5f70]/95 p-1.5 text-[#fffdf3] shadow-[0_16px_40px_rgba(30,40,55,0.35)] ring-1 ring-[#fffdf3]/30 backdrop-blur-xl"
+            role="menu"
+            aria-label="Featured games"
+          >
+            <div class="flex flex-col gap-0.5">
+              {#each FEATURED_GAMES as game (game.slug)}
+                <a
+                  href={game.href}
+                  role="menuitem"
+                  onclick={() => (isGamesMenuOpen = false)}
+                  class="group flex items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-bold text-[#fffdf3] transition-colors hover:bg-[#fffdf3]/15"
+                >
+                  <picture
+                    class="block w-14 shrink-0 overflow-hidden rounded-lg aspect-[16/9] bg-[#344253]/50"
+                  >
+                    <source
+                      type="image/avif"
+                      srcset={game.cover.avifSrcset}
+                      sizes="56px"
+                    />
+                    <source
+                      type="image/webp"
+                      srcset={game.cover.webpSrcset}
+                      sizes="56px"
+                    />
+                    <img
+                      src={game.cover.src}
+                      width={game.cover.width}
+                      height={game.cover.height}
+                      alt=""
+                      class="block h-full w-full object-cover"
+                    />
+                  </picture>
+                  <span class="min-w-0 flex-1 truncate">{game.title}</span>
+                  <IconArrow
+                    direction="right"
+                    size={12}
+                    class="shrink-0 opacity-60 transition-opacity group-hover:opacity-100"
+                  />
+                </a>
+              {/each}
+
+              <div class="my-1 h-px w-full bg-[#fffdf3]/15"></div>
+
+              <a
+                href="/games"
+                role="menuitem"
+                onclick={() => (isGamesMenuOpen = false)}
+                class="group flex items-center justify-between rounded-xl px-3 py-2 text-xs font-bold text-[#fffdf3]/90 transition-colors hover:bg-[#fffdf3]/15 hover:text-[#fffdf3]"
+              >
+                <span>All games</span>
+                <IconArrow
+                  direction="right"
+                  size={12}
+                  class="opacity-60 transition-opacity group-hover:opacity-100"
+                />
+              </a>
+            </div>
+          </div>
+        {/if}
+      </div>
+
       {#each navigation as item}
         <a
           class="whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-bold text-[#fffdf3]/90 transition-all duration-200 hover:bg-[#fffdf3]/15 hover:text-[#fffdf3]"
@@ -359,7 +490,7 @@
         <div class="relative hidden lg:block" bind:this={userMenuRef}>
           <button
             type="button"
-            onclick={() => (isUserMenuOpen = !isUserMenuOpen)}
+            onclick={toggleUserMenu}
             class="inline-flex h-9 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition-all duration-200 active:scale-95 {isUserMenuOpen
               ? 'border-[#fffdf3] bg-[#fffdf3] text-[#344253] shadow-xs'
               : 'border-[#fffdf3]/30 bg-[#fffdf3]/10 text-[#fffdf3] hover:border-[#fffdf3]/50 hover:bg-[#fffdf3]/20'}"
@@ -467,6 +598,84 @@
         : 'border-[#fffdf3] bg-[#627383]/95 ring-1 ring-[#fffdf3]/40'}"
     >
       <div class="flex flex-col gap-1">
+        <div class="flex flex-col">
+          <div class="flex items-center gap-1">
+            <a
+              href="/games"
+              onclick={() => {
+                isMobileMenuOpen = false;
+                isMobileGamesOpen = false;
+              }}
+              class="flex flex-1 items-center justify-between rounded-2xl px-4 py-3 text-base font-bold text-[#fffdf3] transition-all duration-200 hover:bg-[#fffdf3]/15 active:scale-[0.99] active:bg-[#fffdf3]/20"
+            >
+              <span>Our games</span>
+            </a>
+            <button
+              type="button"
+              onclick={() => (isMobileGamesOpen = !isMobileGamesOpen)}
+              class="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl text-[#fffdf3]/85 transition-colors hover:bg-[#fffdf3]/15 hover:text-[#fffdf3]"
+              aria-expanded={isMobileGamesOpen}
+              aria-controls="mobile-games-menu"
+              aria-label="Toggle featured games"
+            >
+              <IconChevronDown
+                size={16}
+                strokeWidth={2.4}
+                class="transition-transform duration-200 {isMobileGamesOpen
+                  ? 'rotate-180'
+                  : ''}"
+              />
+            </button>
+          </div>
+
+          {#if isMobileGamesOpen}
+            <div
+              id="mobile-games-menu"
+              transition:fly={{ y: -4, duration: navigating.to ? 0 : 180 }}
+              class="mt-0.5 flex flex-col gap-1 pl-4 pr-1 pb-1"
+            >
+              {#each FEATURED_GAMES as game (game.slug)}
+                <a
+                  href={game.href}
+                  onclick={() => {
+                    isMobileMenuOpen = false;
+                    isMobileGamesOpen = false;
+                  }}
+                  class="group flex items-center gap-3 rounded-2xl px-3 py-2 text-sm font-bold text-[#fffdf3]/95 transition-colors hover:bg-[#fffdf3]/15 active:bg-[#fffdf3]/20"
+                >
+                  <picture
+                    class="block w-14 shrink-0 overflow-hidden rounded-lg aspect-[16/9] bg-[#344253]/50"
+                  >
+                    <source
+                      type="image/avif"
+                      srcset={game.cover.avifSrcset}
+                      sizes="56px"
+                    />
+                    <source
+                      type="image/webp"
+                      srcset={game.cover.webpSrcset}
+                      sizes="56px"
+                    />
+                    <img
+                      src={game.cover.src}
+                      width={game.cover.width}
+                      height={game.cover.height}
+                      alt=""
+                      class="block h-full w-full object-cover"
+                    />
+                  </picture>
+                  <span class="min-w-0 flex-1 truncate">{game.title}</span>
+                  <IconArrow
+                    direction="right"
+                    size={13}
+                    class="shrink-0 text-[#fffdf3]/55 transition-colors group-hover:text-[#fffdf3]"
+                  />
+                </a>
+              {/each}
+            </div>
+          {/if}
+        </div>
+
         {#each navigation as item}
           <a
             href={item.href}
