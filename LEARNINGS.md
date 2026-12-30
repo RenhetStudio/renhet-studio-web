@@ -1375,3 +1375,28 @@ Implemented in [RichEditor.svelte](renhet-studio-web/src/lib/components/RichEdit
 **Tradeoffs / pitfalls**
 
 Never apply inline CSS styles for font sizing; `svelte.config.js` enforces strict CSP (`style-src-attr` restrictions) which will drop or block inline styles. Always bind styling to semantic data attributes (`data-text-size`) backed by fluid CSS `clamp()` rules.
+
+### Pointer-gated and `:focus-visible` previews for touch-safe interactive rosters
+
+**Simple explanation**
+
+On touchscreens (especially iOS Safari), listening to `mouseenter` and `focus` on roster buttons causes the first tap to trigger a preview hover state instead of switching the selected item, leaving other items stuck dimmed with no trailing `mouseleave`.
+
+**How it works**
+
+1. Track fine-pointer hover capability with `window.matchMedia("(hover: hover) and (pointer: fine)")` and clear any preview state when hover capability disappears.
+2. Replace `mouseenter`/`mouseleave` with `pointerenter`/`pointerleave` and ignore any event where `!canHover || e.pointerType !== "mouse"`.
+3. Gate `focus` previews behind `e.currentTarget.matches(":focus-visible")` so keyboard navigation previews items while touch taps that focus the button do not.
+4. On `click` (`onSelect`), clear any pending leave timeout, update `selectedIndex`, and reset `hoveredIndex` to `null` when `!canHover || hoveredIndex !== index`. Add `touch-manipulation` on the buttons for immediate tap handling.
+
+**Why it matters**
+
+iOS Safari suppresses the first tap's `click` event when `mouseenter` mutates visible DOM state, forcing visitors to tap twice. Unconditionally assigning `hoveredIndex` on selection also keeps non-selected items permanently dimmed on touch devices that never emit `mouseleave`.
+
+**In this project**
+
+Implemented in [src/lib/components/home/TheCrew.svelte](renhet-studio-web/src/lib/components/home/TheCrew.svelte).
+
+**Tradeoffs / pitfalls**
+
+Do not use viewport width checks instead of `(hover: hover) and (pointer: fine)`, because large tablets and touchscreen laptops also generate touch pointer events. Always register `matchMedia` cleanup and clear pending timers in `onMount`'s teardown function instead of returning early before cleanup when an optional element ref is absent.

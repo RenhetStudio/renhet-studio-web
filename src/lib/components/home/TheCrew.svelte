@@ -92,6 +92,7 @@
   let team = $state<CrewMember[]>(initialTeam);
   let selectedIndex = $state<number>(0);
   let hoveredIndex = $state<number | null>(null);
+  let canHover = $state(false);
   let leaveTimeout: ReturnType<typeof setTimeout> | null = null;
 
   let isPrepared = $state(false);
@@ -127,21 +128,46 @@
       });
     });
 
-    // 4. Viewport entrance detection: reveal once intersecting
-    if (!sectionEl) return;
+    // 4. Detect fine-pointer hover capability to prevent sticky hover on touch devices
+    const hoverMql = window.matchMedia("(hover: hover) and (pointer: fine)");
+    canHover = hoverMql.matches;
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting) {
-          isVisible = true;
-          observer.disconnect();
+    const onHoverChange = (e: MediaQueryListEvent) => {
+      canHover = e.matches;
+      if (!e.matches) {
+        if (leaveTimeout) {
+          clearTimeout(leaveTimeout);
+          leaveTimeout = null;
         }
-      },
-      { threshold: 0.12 },
-    );
+        hoveredIndex = null;
+      }
+    };
+    hoverMql.addEventListener("change", onHoverChange);
 
-    observer.observe(sectionEl);
-    return () => observer.disconnect();
+    // 5. Viewport entrance detection: reveal once intersecting
+    let observer: IntersectionObserver | null = null;
+    if (sectionEl) {
+      observer = new IntersectionObserver(
+        (entries) => {
+          if (entries[0]?.isIntersecting) {
+            isVisible = true;
+            observer?.disconnect();
+          }
+        },
+        { threshold: 0.12 },
+      );
+
+      observer.observe(sectionEl);
+    }
+
+    return () => {
+      observer?.disconnect();
+      hoverMql.removeEventListener("change", onHoverChange);
+      if (leaveTimeout) {
+        clearTimeout(leaveTimeout);
+        leaveTimeout = null;
+      }
+    };
   });
 
   let activeIndex = $derived(
@@ -158,14 +184,49 @@
   };
 
   const onLeave = () => {
+    if (leaveTimeout) {
+      clearTimeout(leaveTimeout);
+    }
     leaveTimeout = setTimeout(() => {
       hoveredIndex = null;
+      leaveTimeout = null;
     }, 70);
   };
 
+  const onPointerEnter = (e: PointerEvent, index: number) => {
+    if (!canHover || e.pointerType !== "mouse") return;
+    onHover(index);
+  };
+
+  const onPointerLeave = (e: PointerEvent) => {
+    if (!canHover || e.pointerType !== "mouse") return;
+    onLeave();
+  };
+
+  const onFocus = (e: FocusEvent, index: number) => {
+    if (
+      e.currentTarget instanceof HTMLElement &&
+      e.currentTarget.matches(":focus-visible")
+    ) {
+      onHover(index);
+    }
+  };
+
+  const onBlur = () => {
+    if (hoveredIndex !== null) {
+      onLeave();
+    }
+  };
+
   const onSelect = (index: number) => {
+    if (leaveTimeout) {
+      clearTimeout(leaveTimeout);
+      leaveTimeout = null;
+    }
     selectedIndex = index;
-    hoveredIndex = index;
+    if (!canHover || hoveredIndex !== index) {
+      hoveredIndex = null;
+    }
   };
 
   const onKeydown = (e: KeyboardEvent, index: number) => {
@@ -234,13 +295,13 @@
             <button
               id={`crew-btn-${i}`}
               type="button"
-              class="group relative cursor-pointer rounded-md px-2.5 py-0.5 text-left font-black transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4f5f70]/50"
+              class="group relative cursor-pointer touch-manipulation rounded-md px-2.5 py-0.5 text-left font-black transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4f5f70]/50"
               class:crew-current={isCurrent}
               class:crew-pinned={isPinned}
-              onmouseenter={() => onHover(i)}
-              onmouseleave={onLeave}
-              onfocus={() => onHover(i)}
-              onblur={onLeave}
+              onpointerenter={(e) => onPointerEnter(e, i)}
+              onpointerleave={onPointerLeave}
+              onfocus={(e) => onFocus(e, i)}
+              onblur={onBlur}
               onclick={() => onSelect(i)}
               onkeydown={(e) => onKeydown(e, i)}
               aria-pressed={isPinned}
