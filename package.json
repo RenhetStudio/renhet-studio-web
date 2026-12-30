@@ -13,6 +13,7 @@
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "lint": "eslint .",
     "test:contact": "svelte-kit sync && node --test tests/contact.test.mjs",
+    "test:careers": "svelte-kit sync && node --test tests/careers.test.mjs",
     "test:newsletter": "svelte-kit sync && node --test tests/newsletter.test.mjs"
   },
   "dependencies": {

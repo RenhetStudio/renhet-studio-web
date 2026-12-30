@@ -1425,3 +1425,29 @@ Implemented in [src/lib/games/data.ts](renhet-studio-web/src/lib/games/data.ts),
 **Tradeoffs / pitfalls**
 
 The SSR `:nth-of-type(1..5)` fallback rules assume 5 frames with the center item at index 2; extend those CSS rules if the reel count changes. Keep `overflow-x: clip` rather than `overflow-x: hidden` on `<main>` so sticky layouts remain unaffected. Always ensure `SiteHeader` dropdowns mutually close each other and reset on `onNavigate`, `afterNavigate`, `resize`, `Escape`, and outside clicks.
+
+### Action-scoped Turnstile verification shared across public forms
+
+**Simple explanation**
+
+Multiple public forms (`/contact`, `/careers`) can share one Cloudflare Turnstile key pair and widget component without letting a token generated for one form be replayed on another. For the global newsletter, a separate **Invisible** key pair loads lazily on interaction/submit so normal page views incur zero third-party script cost.
+
+**How it works**
+
+1. A shared server helper (`src/lib/server/turnstile.ts`) checks `TURNSTILE_SITE_KEY`/`TURNSTILE_SECRET_KEY` for visible widgets and `TURNSTILE_NEWSLETTER_SITE_KEY`/`TURNSTILE_NEWSLETTER_SECRET_KEY` for the invisible newsletter widget, posts tokens to `siteverify` with an 8-second timeout, and verifies `success`, `hostname`, and the expected `action` (`"contact" | "careers" | "newsletter"`).
+2. A shared client widget (`src/lib/components/TurnstileVerification.svelte`) loads the Cloudflare script once using `script[data-turnstile-script]` so client-side navigation reuses it without duplicate loads, passing the form's `action` to `turnstile.render()`.
+3. On each visible form, tokens are single-use: `use:enhance` resets `verified = false` and increments `challengeVersion` inside `finally`, while calling `update({ reset: false })` so validation or upstream failures preserve the visitor's input.
+4. On `/careers`, `load` keeps public CDN caching (`s-maxage=300, stale-while-revalidate=86400`) for anonymous visitors while exposing only the public site key; the `POST` action explicitly sets `Cache-Control: private, no-store` and verifies Turnstile before calling Google Apps Script.
+5. For `/api/newsletter`, `+layout.server.ts` exposes only the public `newsletterTurnstileSiteKey`. `src/lib/turnstile-client.ts` preloads the shared script on input focus and renders/executes an invisible widget per submission inside each `NewsletterSignup` instance's dedicated CSP-safe zero-size container (supporting simultaneous footer and invitation mounts), removing the widget immediately on settlement/abort. The endpoint allows up to 4 KB JSON payloads (`MAX_BODY_BYTES = 4096`) to accommodate tokens up to 2,048 bytes and checks origin, content type, size, schema, and honeypot before contacting `siteverify` or Supabase.
+
+**Why it matters**
+
+Centralizing `siteverify` logic avoids drift in timeout, error classification (`invalid` vs `unavailable`), or development test-key guards. Enforcing `action` prevents cross-form token replay across routes sharing one site key, while lazy loading keeps the global newsletter zero-overhead until a visitor interacts with it.
+
+**In this project**
+
+Implemented in [src/lib/server/turnstile.ts](renhet-studio-web/src/lib/server/turnstile.ts), [src/lib/turnstile-client.ts](renhet-studio-web/src/lib/turnstile-client.ts), [src/lib/components/TurnstileVerification.svelte](renhet-studio-web/src/lib/components/TurnstileVerification.svelte), [src/lib/components/NewsletterSignup.svelte](renhet-studio-web/src/lib/components/NewsletterSignup.svelte), [src/routes/+layout.server.ts](renhet-studio-web/src/routes/+layout.server.ts), [src/routes/api/newsletter/+server.ts](renhet-studio-web/src/routes/api/newsletter/+server.ts), [src/routes/contact/+page.server.ts](renhet-studio-web/src/routes/contact/+page.server.ts), [src/routes/contact/+page.svelte](renhet-studio-web/src/routes/contact/+page.svelte), [src/routes/careers/+page.server.ts](renhet-studio-web/src/routes/careers/+page.server.ts), and [src/routes/careers/+page.svelte](renhet-studio-web/src/routes/careers/+page.svelte).
+
+**Tradeoffs / pitfalls**
+
+Do not embed `cf-turnstile-response` inside payloads sent downstream (Zod's `z.object` strips unknown keys in `parsed.data`). Keep `load` handlers free of private secrets, and keep form submission handlers guarded by both `!verified` and `submitting` plus the server check. Never hide an invisible Turnstile container with `display: none`; use a visually collapsed zero-size box with `overflow: hidden` and `pointer-events: none` via stylesheet rules (no inline styles). A dedicated Invisible widget never presents a fallback interactive challenge, so rare false positives are rejected silently.

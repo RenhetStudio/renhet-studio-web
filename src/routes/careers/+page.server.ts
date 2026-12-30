@@ -2,6 +2,11 @@ import { fail } from "@sveltejs/kit";
 import { appendApplication, getPublishedPositions } from "$lib/careers/google-sheets";
 import { applicationSchema } from "$lib/careers/validation";
 import type { CareerPosition } from "$lib/careers/types";
+import {
+  getTurnstileSiteKey,
+  isTurnstileConfigured,
+  verifyTurnstileToken,
+} from "$lib/server/turnstile";
 import type { Actions, PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async ({ url, setHeaders, cookies }) => {
@@ -16,13 +21,39 @@ export const load: PageServerLoad = async ({ url, setHeaders, cookies }) => {
     console.error("Career positions could not be loaded", error);
     return [];
   });
-  return { positions, requestedRole: url.searchParams.get("role") ?? "open-application" };
+  return {
+    positions,
+    requestedRole: url.searchParams.get("role") ?? "open-application",
+    applicationsAvailable: isTurnstileConfigured(),
+    turnstileSiteKey: getTurnstileSiteKey(),
+  };
 };
 
 export const actions = {
-  default: async ({ request }) => {
-    const parsed = applicationSchema.safeParse(Object.fromEntries(await request.formData()));
+  default: async ({ request, url, setHeaders }) => {
+    setHeaders({ "Cache-Control": "private, no-store" });
+    if (Number(request.headers.get("content-length")) > 32_000) {
+      return fail(413, { status: "error", message: "Your application is too long.", errors: undefined });
+    }
+    const formData = await request.formData();
+    if (typeof formData.get("website") === "string" && formData.get("website")) {
+      return { status: "success", message: "Application received. Thanks for taking the time to introduce yourself.", errors: undefined };
+    }
+    const parsed = applicationSchema.safeParse(Object.fromEntries(formData));
     if (!parsed.success) return fail(400, { status: "error", message: parsed.error.issues[0]?.message ?? "Please check your details and try again.", errors: parsed.error.flatten().fieldErrors });
+    const unavailable = () => fail(503, { status: "error", message: "Applications are temporarily unavailable. Please try again in a little while.", errors: undefined });
+    if (!isTurnstileConfigured()) return unavailable();
+
+    const verification = await verifyTurnstileToken({
+      token: formData.get("cf-turnstile-response"),
+      expectedAction: "careers",
+      expectedHostname: url.hostname,
+    });
+    if (!verification.ok) {
+      if (verification.reason === "unavailable") return unavailable();
+      return fail(400, { status: "error", message: "Please complete the security check and try again.", errors: undefined });
+    }
+
     try {
       const positions = parsed.data.positionId === "open-application" ? [] : await getPublishedPositions();
       const selected = positions.find((position) => position.slug === parsed.data.positionId);
@@ -31,7 +62,7 @@ export const actions = {
       return { status: "success", message: "Application received. Thanks for taking the time to introduce yourself.", errors: undefined };
     } catch (error) {
       console.error("Career application submission failed", error);
-      return fail(503, { status: "error", message: "Applications are temporarily unavailable. Please try again in a little while.", errors: undefined });
+      return unavailable();
     }
   },
 } satisfies Actions;

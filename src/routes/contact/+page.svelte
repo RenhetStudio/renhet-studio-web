@@ -2,7 +2,7 @@
   import { enhance } from "$app/forms";
   import { onMount } from "svelte";
   import { showToast } from "$lib/toast.svelte";
-  import ContactVerification from "$lib/components/ContactVerification.svelte";
+  import TurnstileVerification from "$lib/components/TurnstileVerification.svelte";
   import OrganicDivider from "$lib/components/OrganicDivider.svelte";
   import SiteHeader from "$lib/components/SiteHeader.svelte";
   import SiteFooter from "$lib/components/SiteFooter.svelte";
@@ -211,8 +211,10 @@
               </div>
               {#if data.contactAvailable}
                 {#key challengeVersion}
-                  <ContactVerification
+                  <TurnstileVerification
                     siteKey={data.turnstileSiteKey}
+                    action="contact"
+                    errorMessage="The security check could not load. Reload this page or email hello@renhetstudio.com."
                     onverified={(value) => (verified = value)}
                   />
                 {/key}

@@ -5,10 +5,18 @@ import { createServer } from "vite";
 process.env.PUBLIC_SUPABASE_URL = "https://newsletter-test.supabase.co";
 process.env.PUBLIC_SUPABASE_ANON_KEY = "test-anon-key";
 process.env.PUBLIC_ENABLE_COMMENTS = "true";
+process.env.TURNSTILE_NEWSLETTER_SITE_KEY = "test-newsletter-site-key";
+process.env.TURNSTILE_NEWSLETTER_SECRET_KEY = "test-newsletter-secret-key";
 const originalFetch = globalThis.fetch;
 let calls = [];
+let siteverifyCalls = [];
 globalThis.fetch = async (input, options) => {
-  calls.push({ url: String(input), ...options });
+  const url = String(input);
+  if (url.includes("siteverify")) {
+    siteverifyCalls.push({ url, ...options });
+    return Response.json({ success: true, hostname: "www.renhetstudio.com", action: "newsletter" });
+  }
+  calls.push({ url, ...options });
   return new Response(null, { status: 204 });
 };
 const server = await createServer({ server: { middlewareMode: true }, appType: "custom" });
@@ -36,36 +44,81 @@ test("invalid email, malformed JSON, oversized and cross-origin requests never r
     [{ email: "invalid" }, {}, 400],
     [null, {}, 400],
     ["{", {}, 400],
-    [{ email: "a".repeat(1025) }, {}, 413],
-    [{ email: "alex@example.com" }, { headers: { origin: "https://other.example" } }, 403],
-    [{ email: "alex@example.com" }, { headers: { "Content-Type": "text/plain" } }, 415],
+    [{ email: "a".repeat(4097) }, {}, 413],
+    [{ email: "alex@example.com", turnstileToken: "test-token" }, { headers: { origin: "https://other.example" } }, 403],
+    [{ email: "alex@example.com", turnstileToken: "test-token" }, { headers: { "Content-Type": "text/plain" } }, 415],
+    [{ email: "alex@example.com" }, {}, 400],
   ]) {
     assert.equal((await submit(body, options)).status, status);
   }
   assert.equal(calls.length, 0);
+  assert.equal(siteverifyCalls.length, 0);
 });
 
 test("honeypot confirms without storing anything", async () => {
   assert.equal((await submit({ email: "bot@example.com", website: "spam.example" })).status, 200);
   assert.equal(calls.length, 0);
+  assert.equal(siteverifyCalls.length, 0);
+});
+
+test("Turnstile must validate success, hostname and newsletter action before Supabase", async () => {
+  calls = [];
+  for (const result of [
+    { success: false },
+    { success: true, hostname: "evil.example", action: "newsletter" },
+    { success: true, hostname: "www.renhetstudio.com", action: "contact" },
+    { success: true, hostname: "www.renhetstudio.com", action: "careers" },
+  ]) {
+    globalThis.fetch = async (input) => {
+      assert.match(String(input), /siteverify$/);
+      return Response.json(result);
+    };
+    assert.equal((await submit({ email: "alex@example.com", turnstileToken: "test-token" })).status, 400);
+  }
+
+  globalThis.fetch = async () => new Response("Unavailable", { status: 503 });
+  assert.equal((await submit({ email: "alex@example.com", turnstileToken: "test-token" })).status, 503);
+  assert.equal(calls.length, 0);
+
+  globalThis.fetch = async (input, options) => {
+    const url = String(input);
+    if (url.includes("siteverify")) {
+      siteverifyCalls.push({ url, ...options });
+      return Response.json({ success: true, hostname: "www.renhetstudio.com", action: "newsletter" });
+    }
+    calls.push({ url, ...options });
+    return new Response(null, { status: 204 });
+  };
 });
 
 test("explicit submissions normalize email and use only the insert-only RPC", async () => {
-  const first = await submit({ email: " Alex@Example.COM " });
+  calls = [];
+  siteverifyCalls = [];
+  const first = await submit({ email: " Alex@Example.COM ", turnstileToken: "test-token" });
   assert.equal(first.status, 200);
   assert.equal(first.headers.get("Cache-Control"), "private, no-store");
+  assert.equal(siteverifyCalls.length, 1);
+  assert.deepEqual(JSON.parse(siteverifyCalls[0].body), {
+    secret: "test-newsletter-secret-key",
+    response: "test-token",
+  });
   assert.equal(calls.length, 1);
   assert.match(calls[0].url, /\/rest\/v1\/rpc\/subscribe_newsletter$/);
   assert.equal(calls[0].method, "POST");
   assert.deepEqual(JSON.parse(calls[0].body), { subscriber_email: "alex@example.com" });
-  const duplicate = await submit({ email: "alex@example.com" });
+  const duplicate = await submit({ email: "alex@example.com", turnstileToken: "test-token" });
   assert.deepEqual(await duplicate.json(), await first.json());
 });
 
 test("database failures never produce a successful confirmation", async () => {
   calls = [];
-  globalThis.fetch = async () => Response.json({ code: "42883", message: "Missing RPC" }, { status: 404 });
-  const result = await submit({ email: "alex@example.com" });
+  globalThis.fetch = async (input) => {
+    if (String(input).includes("siteverify")) {
+      return Response.json({ success: true, hostname: "www.renhetstudio.com", action: "newsletter" });
+    }
+    return Response.json({ code: "42883", message: "Missing RPC" }, { status: 404 });
+  };
+  const result = await submit({ email: "alex@example.com", turnstileToken: "test-token" });
   assert.equal(result.status, 503);
   assert.match((await result.json()).message, /couldn't subscribe/);
 });

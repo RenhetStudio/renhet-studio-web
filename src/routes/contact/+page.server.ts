@@ -1,19 +1,23 @@
-import { dev } from "$app/environment";
 import { env } from "$env/dynamic/private";
 import { fail } from "@sveltejs/kit";
 import { contactSchema } from "$lib/contact/validation";
 import { CONTACT_EMAIL, createConfirmationEmail, createOwnerEmail } from "$lib/server/contact-email";
+import {
+  getTurnstileSiteKey,
+  isTurnstileConfigured,
+  verifyTurnstileToken,
+} from "$lib/server/turnstile";
 import type { Actions, PageServerLoad } from "./$types";
 
 export const prerender = false;
 
 function isConfigured() {
-  return Boolean(env.RESEND_API_KEY && env.CONTACT_FROM_EMAIL && env.CONTACT_TO_EMAIL && env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY);
+  return Boolean(env.RESEND_API_KEY && env.CONTACT_FROM_EMAIL && env.CONTACT_TO_EMAIL && isTurnstileConfigured());
 }
 
 export const load: PageServerLoad = ({ setHeaders }) => {
   setHeaders({ "Cache-Control": "private, no-store" });
-  return { contactAvailable: isConfigured(), turnstileSiteKey: env.TURNSTILE_SITE_KEY ?? "" };
+  return { contactAvailable: isConfigured(), turnstileSiteKey: getTurnstileSiteKey() };
 };
 
 export const actions = {
@@ -38,24 +42,17 @@ export const actions = {
     const unavailable = () => fail(503, { status: "error", message: `Your message could not be sent. Please try again or email ${CONTACT_EMAIL}.`, errors: undefined, values });
     if (!isConfigured()) return unavailable();
 
-    const token = data.get("cf-turnstile-response");
-    const verificationError = () => fail(400, { status: "error", message: "Please complete the security check and try again.", errors: undefined, values });
-    if (typeof token !== "string" || !token || token.length > 2048) return verificationError();
+    const verification = await verifyTurnstileToken({
+      token: data.get("cf-turnstile-response"),
+      expectedAction: "contact",
+      expectedHostname: url.hostname,
+    });
+    if (!verification.ok) {
+      if (verification.reason === "unavailable") return unavailable();
+      return fail(400, { status: "error", message: "Please complete the security check and try again.", errors: undefined, values });
+    }
 
     try {
-      const verification = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ secret: env.TURNSTILE_SECRET_KEY, response: token }),
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!verification.ok) return unavailable();
-      const result = await verification.json();
-      const developmentTest = dev && env.TURNSTILE_SECRET_KEY === "1x0000000000000000000000000000000AA";
-      if (result.success !== true || (!developmentTest && (result.action !== "contact" || result.hostname !== url.hostname))) {
-        return verificationError();
-      }
-
       const response = await fetch("https://api.resend.com/emails/batch", {
         method: "POST",
         headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },

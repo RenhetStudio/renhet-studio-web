@@ -2,6 +2,7 @@
   import SocialMeta from "$lib/components/SocialMeta.svelte";
   import { enhance } from "$app/forms";
   import { showToast } from "$lib/toast.svelte";
+  import TurnstileVerification from "$lib/components/TurnstileVerification.svelte";
   import SiteFooter from "$lib/components/SiteFooter.svelte";
   import SiteHeader from "$lib/components/SiteHeader.svelte";
   import OrganicDivider from "$lib/components/OrganicDivider.svelte";
@@ -18,6 +19,9 @@
 
   let { data, form }: PageProps = $props();
   let message = $state("");
+  let submitting = $state(false);
+  let verified = $state(false);
+  let challengeVersion = $state(0);
 </script>
 
 <svelte:head>
@@ -371,19 +375,43 @@
             </p>
           </div>
         {:else}
-          <form method="POST" novalidate use:enhance={() => async ({ result, update }) => {
-            if (result.type === "error") {
-              showToast("We couldn't send your application. Please try again.", false);
-              return;
-            }
-            await update();
-            if (result.type === "success" && result.data?.status === "success") {
-              showToast("Application received");
-            } else if (result.type === "failure") {
-              showToast(typeof result.data?.message === "string" ? result.data.message : "We couldn't send your application. Please try again.", false);
-            }
-          }} class="flex flex-col">
-            <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
+          <form
+            method="POST"
+            novalidate
+            aria-busy={submitting}
+            use:enhance={({ cancel }) => {
+              if (submitting || !verified || !data.applicationsAvailable) {
+                cancel();
+                return;
+              }
+              submitting = true;
+              return async ({ result, update }) => {
+                try {
+                  if (result.type === "error") {
+                    showToast("We couldn't send your application. Please try again.", false);
+                    return;
+                  }
+                  await update({ reset: false });
+                  if (result.type === "success" && result.data?.status === "success") {
+                    showToast("Application received");
+                  } else if (result.type === "failure") {
+                    showToast(typeof result.data?.message === "string" ? result.data.message : "We couldn't send your application. Please try again.", false);
+                  }
+                } finally {
+                  submitting = false;
+                  verified = false;
+                  challengeVersion += 1;
+                }
+              };
+            }}
+            class="flex flex-col"
+          >
+            <fieldset
+              disabled={submitting || !data.applicationsAvailable}
+              class="flex min-w-0 flex-col disabled:opacity-70"
+            >
+              <legend class="sr-only">Your application details</legend>
+              <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
               <!-- Position select (wide) -->
               <label class="flex flex-col gap-2 sm:col-span-2">
                 <span
@@ -576,16 +604,40 @@
               <input name="website" tabindex="-1" autocomplete="off" />
             </label>
 
+            {#if data.applicationsAvailable}
+              <div class="mt-6">
+                {#key challengeVersion}
+                  <TurnstileVerification
+                    siteKey={data.turnstileSiteKey}
+                    action="careers"
+                    errorMessage="The security check could not load. Reload this page and try again."
+                    onverified={(value) => (verified = value)}
+                  />
+                {/key}
+              </div>
+            {:else}
+              <p class="mt-6 text-sm font-bold text-[#627383]">
+                Applications are temporarily unavailable. Please check back soon.
+              </p>
+            {/if}
+
             <!-- Submit Button (Primary standard 52px button without icon drift animation) -->
             <div class="mt-8">
               <button
                 type="submit"
-                class="group inline-flex h-[52px] items-center gap-2.5 rounded-full border-2 border-transparent bg-[#4f5f70] px-8 text-base font-black text-[#fffdf3] shadow-[0_4px_16px_rgba(79,95,112,0.18)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#344253] hover:shadow-[0_8px_24px_rgba(52,66,83,0.25)] active:translate-y-0 cursor-pointer disabled:cursor-wait disabled:opacity-60"
+                disabled={!verified || submitting || !data.applicationsAvailable}
+                class="group inline-flex h-[52px] items-center gap-2.5 rounded-full border-2 border-transparent bg-[#4f5f70] px-8 text-base font-black text-[#fffdf3] shadow-[0_4px_16px_rgba(79,95,112,0.18)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#344253] hover:shadow-[0_8px_24px_rgba(52,66,83,0.25)] active:translate-y-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
               >
-                <span>Send application</span>
+                <span>{submitting ? "Sending application..." : "Send application"}</span>
                 <IconArrow direction="right" size={16} />
               </button>
             </div>
+            </fieldset>
+            <noscript>
+              <p class="mt-5 text-sm font-bold">
+                Enable JavaScript to complete the security check and submit your application.
+              </p>
+            </noscript>
           </form>
         {/if}
       </div>

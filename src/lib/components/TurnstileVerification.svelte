@@ -2,7 +2,18 @@
   import { onMount } from "svelte";
   import { showToast } from "$lib/toast.svelte";
 
-  let { siteKey, onverified }: { siteKey: string; onverified: (verified: boolean) => void } = $props();
+  let {
+    siteKey,
+    action = "contact",
+    errorMessage = "The security check could not load. Reload this page and try again.",
+    onverified,
+  }: {
+    siteKey: string;
+    action?: "contact" | "careers" | "newsletter";
+    errorMessage?: string;
+    onverified: (verified: boolean) => void;
+  } = $props();
+
   let container: HTMLDivElement;
 
   interface Turnstile {
@@ -17,7 +28,7 @@
     let failed = false;
     const onError = () => {
       if (disposed) return;
-      if (!failed) showToast("The security check could not load. Reload this page or email hello@renhetstudio.com.", false);
+      if (!failed) showToast(errorMessage, false);
       failed = true;
       onverified(false);
     };
@@ -26,22 +37,30 @@
       try {
         widgetId = browser.turnstile.render(container, {
           sitekey: siteKey,
-          action: "contact",
+          action,
           theme: "light",
           size: "flexible",
-          callback: () => { failed = false; onverified(true); },
+          callback: () => {
+            failed = false;
+            onverified(true);
+          },
           "expired-callback": () => onverified(false),
           "error-callback": onError,
           "timeout-callback": onError,
         });
-      } catch { onError(); }
+      } catch {
+        onError();
+      }
     };
-    let script = document.querySelector<HTMLScriptElement>("script[data-contact-turnstile]");
+    let script = document.querySelector<HTMLScriptElement>(
+      "script[data-turnstile-script]",
+    );
     if (!script) {
       script = document.createElement("script");
-      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      script.src =
+        "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
       script.async = true;
-      script.dataset.contactTurnstile = "true";
+      script.dataset.turnstileScript = "true";
       document.head.append(script);
     }
     script.addEventListener("load", render);
