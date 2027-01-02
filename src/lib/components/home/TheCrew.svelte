@@ -76,12 +76,6 @@
       href: "https://www.artstation.com/olewisse",
     },
     {
-      name: "Somsai",
-      role: "3D Artist",
-      country: "USA",
-      href: "https://somsai.artstation.com/",
-    },
-    {
       name: "Naomi",
       role: "3D Animator",
       country: "Australia",
